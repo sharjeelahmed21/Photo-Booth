@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PhotoBooth with Strip Mode</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    body{background:linear-gradient(180deg,#071027 0%, #07111a 60%);color:#e6eef8;display:flex;align-items:center;justify-content:center;padding:24px}
+    .app{width:100%;max-width:1100px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.7);display:grid;grid-template-columns:1fr 380px;gap:18px}
+    header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+    header h1{font-size:18px;margin:0}
+    header p{margin:0;color:var(--muted);font-size:13px}
+    .camera-card{background:rgba(255,255,255,0.02);border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:center}
+    .viewport{width:100%;max-width:640px;background:#000;border-radius:8px;position:relative;overflow:hidden}
+    video, canvas{width:100%;height:auto;display:block}
+    .overlay-frame{position:absolute;inset:0;pointer-events:none;background-size:cover;background-repeat:no-repeat;background-position:center;}
+    .controls{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.08);padding:8px 12px;border-radius:8px;color:inherit;cursor:pointer;font-weight:600}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#4c1d95);border:none;color:#fff}
+    .small{padding:6px 8px;font-size:13px}
+    .sidebar{background:rgba(255,255,255,0.02);border-radius:10px;padding:12px;display:flex;flex-direction:column}
+    .section{margin-bottom:12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    .filters{display:flex;gap:8px;flex-wrap:wrap}
+    .filter{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;margin-top:8px}
+    .thumb{width:100%;height:100px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,0.04);cursor:pointer}
+    .strip{grid-column:1/-1;text-align:center;margin-top:10px}
+    .strip img{width:200px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.4)}
+    footer{grid-column:1/-1;margin-top:6px;color:var(--muted);font-size:13px;text-align:center}
+    .countdown{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:64px;font-weight:800;z-index:4;pointer-events:none}
+    .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
+    @media (max-width:980px){.app{grid-template-columns:1fr;} .sidebar{order:2}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>PhotoBooth</h1>
+        <p>Take photos, add frames & filters, download or save them to the gallery</p>
+      </div>
+      <div><small style="color:var(--muted)">Now with Strip Mode 🎞️</small></div>
+    </header>
+
+    <div class="camera-card">
+      <div class="viewport" id="viewport">
+        <div class="countdown" id="countdown" style="display:none">3</div>
+        <div class="flash" id="flash"></div>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="photoCanvas" style="display:none"></canvas>
+        <div class="overlay-frame" id="frameOverlay"></div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="switchCam">Switch Camera</button>
+        <button class="btn" id="mirrorBtn">Mirror: Off</button>
+        <button class="btn" id="countdownBtn">Countdown: 3s</button>
+        <button class="btn primary" id="capture">Capture</button>
+        <button class="btn" id="downloadBtn">Download</button>
+        <button class="btn" id="stripBtn">📸 Take Strip (3)</button>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="section">
+        <label for="videoSelect">Camera</label>
+        <select id="videoSelect"></select>
+      </div>
+      <div class="section">
+        <label>Filters</label>
+        <div class="filters" id="filters">
+          <button class="filter" data-filter="none">None</button>
+          <button class="filter" data-filter="grayscale(1)">Grayscale</button>
+          <button class="filter" data-filter="sepia(1)">Sepia</button>
+          <button class="filter" data-filter="invert(1)">Invert</button>
+          <button class="filter" data-filter="contrast(1.4)">High Contrast</button>
+          <button class="filter" data-filter="blur(2px)">Blur</button>
+        </div>
+      </div>
+      <div class="section">
+        <label>Frames</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="filter" data-frame="">None</button>
+          <button class="filter" data-frame="frame1">Polaroid</button>
+          <button class="filter" data-frame="frame2">Gold Border</button>
+          <button class="filter" data-frame="frame3">Film</button>
+        </div>
+      </div>
+      <div class="section">
+        <label>Gallery</label>
+        <div class="gallery" id="gallery"></div>
+      </div>
+      <div class="section">
+        <label>Strips</label>
+        <div id="stripGallery"></div>
+      </div>
+    </aside>
+
+    <footer>
+      Tip: Allow camera access. Use <b>Take Strip (3)</b> for a fun vertical photo booth strip 🎞
+    </footer>
+  </div>
+
+  <script>
+    const video=document.getElementById('video');
+    const photoCanvas=document.getElementById('photoCanvas');
+    const ctx=photoCanvas.getContext('2d');
+    const captureBtn=document.getElementById('capture');
+    const downloadBtn=document.getElementById('downloadBtn');
+    const stripBtn=document.getElementById('stripBtn');
+    const videoSelect=document.getElementById('videoSelect');
+    const filtersEl=document.getElementById('filters');
+    const frameOverlay=document.getElementById('frameOverlay');
+    const frameButtons=document.querySelectorAll('[data-frame]');
+    const countdownEl=document.getElementById('countdown');
+    const countdownBtn=document.getElementById('countdownBtn');
+    const flash=document.getElementById('flash');
+    const switchCam=document.getElementById('switchCam');
+    const mirrorBtn=document.getElementById('mirrorBtn');
+    const gallery=document.getElementById('gallery');
+    const stripGallery=document.getElementById('stripGallery');
+    let currentStream=null,currentDeviceId=null,currentFilter='',countdownSeconds=3,mirrored=false;
+
+    async function getDevices(){const devices=await navigator.mediaDevices.enumerateDevices();return devices.filter(d=>d.kind==='videoinput');}
+    async function startStream(deviceId=null){if(currentStream){currentStream.getTracks().forEach(t=>t.stop());}
+      const constraints={video:deviceId?{deviceId:{exact:deviceId}}:{facingMode:'user'}};
+      try{const stream=await navigator.mediaDevices.getUserMedia(constraints);currentStream=stream;video.srcObject=stream;
+        const track=stream.getVideoTracks()[0];currentDeviceId=track.getSettings().deviceId||null;await loadDeviceList();
+      }catch(err){alert('Camera error: '+err.message);}
+    }
+    async function loadDeviceList(){const cams=await getDevices();videoSelect.innerHTML='';cams.forEach(cam=>{const opt=document.createElement('option');opt.value=cam.deviceId;opt.textContent=cam.label||'Camera';if(cam.deviceId===currentDeviceId)opt.selected=true;videoSelect.appendChild(opt);});}
+    function flashEffect(){flash.style.transition='none';flash.style.opacity='0.9';requestAnimationFrame(()=>{flash.style.transition='opacity 600ms';flash.style.opacity='0';});}
+    function takePhoto(){const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return null;photoCanvas.width=w;photoCanvas.height=h;ctx.save();if(mirrored){ctx.translate(w,0);ctx.scale(-1,1);}ctx.filter=currentFilter||'none';ctx.drawImage(video,0,0,w,h);ctx.restore();const dataUrl=photoCanvas.toDataURL('image/png');flashEffect();return dataUrl;}
+    function addToGallery(url){const img=document.createElement('img');img.src=url;img.className='thumb';img.addEventListener('click',()=>window.open(url,'_blank'));gallery.prepend(img);}
+    captureBtn.addEventListener('click',()=>{const data=takePhoto();if(data){addToGallery(data);downloadBtn.dataset.last=data;}});
+    downloadBtn.addEventListener('click',()=>{const url=downloadBtn.dataset.last;if(!url)return alert('No photo yet.');const a=document.createElement('a');a.href=url;a.download='photo.png';a.click();});
+    videoSelect.addEventListener('change',e=>startStream(e.target.value));
+    filtersEl.addEventListener('click',e=>{const btn=e.target.closest('[data-filter]');if(!btn)return;currentFilter=btn.dataset.filter;video.style.filter=currentFilter;});
+    frameButtons.forEach(b=>b.addEventListener('click',()=>{frameOverlay.dataset.name=b.dataset.frame||'';}));
+    countdownBtn.addEventListener('click',()=>{const opts=[0,2,3,5];let idx=opts.indexOf(countdownSeconds);idx=(idx+1)%opts.length;countdownSeconds=opts[idx];countdownBtn.textContent='Countdown: '+(countdownSeconds===0?'Off':countdownSeconds+'s');});
+    switchCam.addEventListener('click',async()=>{const cams=await getDevices();if(cams.length<2)return alert('Only one camera');let idx=cams.findIndex(c=>c.deviceId===currentDeviceId);idx=(idx+1)%cams.length;startStream(cams[idx].deviceId);});
+    mirrorBtn.addEventListener('click',()=>{mirrored=!mirrored;video.style.transform=mirrored?'scaleX(-1)':'none';mirrorBtn.textContent='Mirror: '+(mirrored?'On':'Off');});
+
+    // Strip Mode
+    stripBtn.addEventListener('click',async()=>{
+      const singleW=200,singleH=150,margin=10;
+      const stripCanvas=document.createElement('canvas');
+      stripCanvas.width=singleW;
+      stripCanvas.height=singleH*3+margin*4;
+      const sctx=stripCanvas.getContext('2d');
+      sctx.fillStyle='white';sctx.fillRect(0,0,stripCanvas.width,stripCanvas.height);
+      for(let i=0;i<3;i++){await new Promise(r=>setTimeout(r,1000));const shot=takePhoto();const img=new Image();img.src=shot;await new Promise(r=>img.onload=r);sctx.drawImage(img,0,margin+i*(singleH+margin),singleW,singleH);}
+      const url=stripCanvas.toDataURL('image/png');
+      const div=document.createElement('div');div.className='strip';
+      const img=document.createElement('img');img.src=url;
+      const link=document.createElement('a');link.href=url;link.download='photostrip.png';link.textContent='⬇ Download Strip';link.style.color='var(--accent)';link.style.display='block';link.style.marginTop='8px';
+      div.appendChild(img);div.appendChild(link);stripGallery.prepend(div);
+    });
+
+    (async()=>{if(!navigator.mediaDevices)return alert('No camera API');await startStream();})();
+  </script>
+</body>
+</html>
+
